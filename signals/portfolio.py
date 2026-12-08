@@ -84,7 +84,7 @@ def simulate(prices: dict, ind: dict, labels: pd.DataFrame, start, end=None) -> 
 
 def stats(res: Result, bench: pd.Series) -> dict:
     eq = res.equity
-    b = bench.loc[eq.index[0]:eq.index[-1]]
+    b = bench.loc[eq.index[0]:eq.index[-1]].dropna()
     tr = res.trades
     dd = (eq / eq.cummax() - 1).min()
     return {

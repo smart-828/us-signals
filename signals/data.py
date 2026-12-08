@@ -20,12 +20,31 @@ def load_prices(tickers: list[str]) -> dict[str, pd.DataFrame]:
     """Returns wide frames (dates x tickers) for open, close, volume."""
     import yfinance as yf
 
-    raw = yf.download(tickers + [config.BENCHMARK], period=config.HISTORY_PERIOD,
-                      auto_adjust=True, progress=False, threads=True, group_by="column")
-    out = {k: raw[k.capitalize()].copy() for k in ("open", "close", "volume")}
-    # drop tickers with almost no data
+    def get(tks, threads):
+        raw = yf.download(tks, period=config.HISTORY_PERIOD, auto_adjust=True,
+                          progress=False, threads=threads, group_by="column")
+        return {k: raw[k.capitalize()] for k in ("open", "close", "volume")}
+
+    out = get(tickers + [config.BENCHMARK], True)
+    # retry any ticker whose download failed (Yahoo sometimes drops a few)
+    failed = [t for t in out["close"].columns if out["close"][t].notna().sum() == 0]
+    if failed:
+        print(f"Retrying {len(failed)} failed downloads")
+        again = get(failed, False)
+        for k in out:
+            out[k] = out[k].drop(columns=failed).join(again[k], how="left")
+
+    close = out["close"].sort_index()
+    # drop incomplete days (e.g. a part-filled row for a day still trading)
+    full = close.notna().mean(axis=1) >= 0.9
+    print(f"Dropping {int((~full).sum())} incomplete day(s): {list(close.index[~full].date)[-3:]}")
+    out = {k: v.sort_index().loc[full] for k, v in out.items()}
+    out["close"] = out["close"].ffill(limit=5)
+    out["open"] = out["open"].fillna(out["close"])
+    out["volume"] = out["volume"].fillna(0)
     good = out["close"].columns[out["close"].notna().sum() > 260]
-    return {k: v[good].sort_index() for k, v in out.items()}
+    print(f"Prices: {len(good)} tickers, last day {out['close'].index[-1].date()}")
+    return {k: v[good] for k, v in out.items()}
 
 
 def synthetic_prices(n_tickers: int = 60, days: int = 760, seed: int = 1):
