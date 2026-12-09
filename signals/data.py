@@ -35,6 +35,10 @@ def load_prices(tickers: list[str]) -> dict[str, pd.DataFrame]:
             out[k] = out[k].drop(columns=failed).join(again[k], how="left")
 
     close = out["close"].sort_index()
+    for d in close.index[-3:]:
+        row = close.loc[d]
+        print(f"Diag {d}: {int(row.notna().sum())} of {len(row)} have a close; "
+              f"missing e.g. {list(row.index[row.isna()][:8])}")
     # drop incomplete days (e.g. a part-filled row for a day still trading)
     full = close.notna().mean(axis=1) >= 0.9
     print(f"Dropping {int((~full).sum())} incomplete day(s): {list(close.index[~full].date)[-3:]}")
