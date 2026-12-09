@@ -2,7 +2,10 @@ name: Daily signals
 
 on:
   schedule:
-    - cron: "30 22 * * 1-5"   # 22:30 UK time in winter (after the 21:00 US close)
+    # GitHub sometimes delays or skips scheduled runs, so there are two tries.
+    # Running twice is harmless: the second run just rebuilds the same page.
+    - cron: "47 22 * * 1-5"   # 22:47 UTC, after the US close
+    - cron: "17 5 * * 2-6"    # 05:17 UTC next morning, backup
   workflow_dispatch:           # "Run workflow" button for manual runs
 
 permissions:
