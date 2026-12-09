@@ -34,7 +34,22 @@ def load_prices(tickers: list[str]) -> dict[str, pd.DataFrame]:
         for k in out:
             out[k] = out[k].drop(columns=failed).join(again[k], how="left")
 
+    # Yahoo is often slow to post the newest day for some stocks in a bulk
+    # download. Ask again for just those stocks, one at a time.
     close = out["close"].sort_index()
+    last = close.index[-1]
+    gaps = [t for t in close.columns if pd.isna(close.at[last, t])]
+    if gaps and len(gaps) < 0.5 * len(close.columns):
+        print(f"Refetching newest day for {len(gaps)} stocks")
+        raw = yf.download(gaps, period="5d", auto_adjust=True, progress=False,
+                          threads=False, group_by="column")
+        for k in out:
+            patch = raw[k.capitalize()]
+            if isinstance(patch, pd.Series):
+                patch = patch.to_frame(gaps[0])
+            out[k] = out[k].sort_index()
+            out[k].update(patch.reindex(index=out[k].index, columns=out[k].columns), overwrite=False)
+        close = out["close"].sort_index()
     for d in close.index[-3:]:
         row = close.loc[d]
         print(f"Diag {d}: {int(row.notna().sum())} of {len(row)} have a close; "
